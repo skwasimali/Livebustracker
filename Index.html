@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employee Live Location Tracker</title>
+
+  <!-- Leaflet CSS for Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --primary-dark: #1558b0;
+      --danger: #d93025;
+      --success: #188038;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    nav button {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.4);
+      padding: 7px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    nav button.active { background: #fff; color: var(--primary); }
+
+    .container { max-width: 1000px; margin: 20px auto; padding: 0 15px; }
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+    }
+    .hidden { display: none !important; }
+
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 5px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+      margin-top: 6px;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-danger { background: var(--danger); }
+    .btn-success { background: var(--success); }
+
+    .status-box {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 6px;
+      background: #e8f0fe;
+      color: #174ea6;
+      font-size: 0.92rem;
+      line-height: 1.4;
+    }
+    .status-box.error { background: #fce8e6; color: #c5221f; }
+    .status-box.active { background: #e6f4ea; color: #137333; }
+
+    .notice {
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: #fff8e1;
+      border-left: 4px solid #f9ab00;
+      padding: 10px 12px;
+      border-radius: 4px;
+      margin-bottom: 15px;
+    }
+
+    #map { height: 420px; width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.9rem; }
+    th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f1f3f4; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #fff;
+      background: var(--success);
+    }
+    .badge.offline { background: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Employee Live Location Tracker</h1>
+    <nav>
+      <button id="tabEmployee" class="active" onclick="switchTab('employee')">Employee Share</button>
+      <button id="tabAdmin" onclick="switchTab('admin')">Admin Panel</button>
+    </nav>
+  </header>
+
+  <div class="container">
+
+    <!-- EMPLOYEE SECTION -->
+    <section id="employeeSection" class="card">
+      <h2>Employee Registration & Location Share</h2>
+      <div class="notice">
+        <strong>Note:</strong> Keep this browser tab open on your phone for continuous sharing. Mobile browsers pause GPS automatically if the browser is fully closed or the screen is locked.
+      </div>
+
+      <div class="form-group">
+        <label for="empName">Full Name *</label>
+        <input type="text" id="empName" placeholder="Enter your full name" required />
+      </div>
+      <div class="form-group">
+        <label for="empMobile">Mobile Number *</label>
+        <input type="tel" id="empMobile" placeholder="e.g., 9876543210" maxlength="15" required />
+      </div>
+      <div class="form-group">
+        <label for="empBus">Bus Number *</label>
+        <input type="text" id="empBus" placeholder="e.g., WB-41-AB-1234" required />
+      </div>
+
+      <button id="btnStart" class="btn btn-success" onclick="startTracking()">Share Live Location</button>
+      <button id="btnStop" class="btn btn-danger hidden" onclick="stopTracking()">Stop Sharing</button>
+
+      <div id="empStatus" class="status-box">
+        Enter your details and tap <strong>Share Live Location</strong>.
+      </div>
+    </section>
+
+    <!-- ADMIN LOGIN SECTION -->
+    <section id="adminLoginSection" class="card hidden">
+      <h2>Admin Login</h2>
+      <div class="form-group">
+        <label for="adminUser">User ID</label>
+        <input type="text" id="adminUser" placeholder="Enter Admin User ID" />
+      </div>
+      <div class="form-group">
+        <label for="adminPass">Password</label>
+        <input type="password" id="adminPass" placeholder="Enter Admin Password" />
+      </div>
+      <button class="btn" onclick="adminLogin()">Login to Admin Panel</button>
+      <div id="loginError" class="status-box error hidden">Invalid User ID or Password.</div>
+      <p style="font-size:0.82rem;color:#5f6368;margin-top:10px;">
+        Demo credentials: User ID <code>admin</code> / Password <code>admin123</code> (change in code before publishing).
+      </p>
+    </section>
+
+    <!-- ADMIN DASHBOARD SECTION -->
+    <section id="adminDashboardSection" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h2 style="margin:0;">Live Employee Locations</h2>
+        <button class="btn btn-danger" style="width:auto;padding:8px 16px;margin:0;" onclick="adminLogout()">Logout</button>
+      </div>
+
+      <div id="map"></div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Name</th>
+              <th>Mobile</th>
+              <th>Bus No.</th>
+              <th>Coordinates</th>
+              <th>Last Updated</th>
+            </tr>
+          </thead>
+          <tbody id="employeeTableBody">
+            <tr><td colspan="6">No employee locations received yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Firebase App & Realtime Database (Compat v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION
+    // Replace these values with your real Firebase project config to enable
+    // live cross-device tracking between employee phones and the Admin Panel.
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const ADMIN_CREDENTIALS = {
+      user: "admin",
+      pass: "admin123"
+    };
+
+    // Initialize Firebase only if configured
+    let db = null;
+    const useFirebase = FIREBASE_CONFIG.apiKey !== "YOUR_FIREBASE_API_KEY";
+    if (useFirebase) {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.database();
+    }
+
+    // State
+    let watchId = null;
+    let wakeLock = null;
+    let map = null;
+    let markers = {};
+    let currentMobile = null;
+
+    // =========================================================================
+    // 2. TAB NAVIGATION
+    // =========================================================================
+    function switchTab(tab) {
+      const empSec = document.getElementById('employeeSection');
+      const loginSec = document.getElementById('adminLoginSection');
+      const dashSec = document.getElementById('adminDashboardSection');
+      const tabEmp = document.getElementById('tabEmployee');
+      const tabAdmin = document.getElementById('tabAdmin');
+
+      if (tab === 'employee') {
+        empSec.classList.remove('hidden');
+        loginSec.classList.add('hidden');
+        dashSec.classList.add('hidden');
+        tabEmp.classList.add('active');
+        tabAdmin.classList.remove('active');
+      } else {
+        empSec.classList.add('hidden');
+        tabEmp.classList.remove('active');
+        tabAdmin.classList.add('active');
+        if (sessionStorage.getItem('adminLoggedIn') === 'true') {
+          loginSec.classList.add('hidden');
+          dashSec.classList.remove('hidden');
+          initAdminMap();
+          startListeningLocations();
+        } else {
+          loginSec.classList.remove('hidden');
+          dashSec.classList.add('hidden');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 3. EMPLOYEE LIVE LOCATION SHARING
+    // =========================================================================
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {
+        console.warn('Wake Lock not available:', e.message);
+      }
+    }
+
+    function setStatus(msg, type = '') {
+      const box = document.getElementById('empStatus');
+      box.className = 'status-box ' + type;
+      box.innerHTML = msg;
+    }
+
+    function saveEmployeeRecord(data) {
+      if (useFirebase && db) {
+        db.ref('employees/' + data.mobile).set(data);
+      } else {
+        // Fallback: localStorage (works only in the same browser for testing)
+        const all = JSON.parse(localStorage.getItem('employees_data') || '{}');
+        all[data.mobile] = data;
+        localStorage.setItem('employees_data', JSON.stringify(all));
+      }
+    }
+
+    function startTracking() {
+      const name = document.getElementById('empName').value.trim();
+      const mobile = document.getElementById('empMobile').value.trim().replace(/\D/g, '');
+      const bus = document.getElementById('empBus').value.trim();
+
+      if (!name || !mobile || !bus) {
+        setStatus('Please fill in Name, Mobile Number, and Bus Number.', 'error');
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        setStatus('Geolocation is not supported by your browser.', 'error');
+        return;
+      }
+
+      currentMobile = mobile;
+      document.getElementById('btnStart').classList.add('hidden');
+      document.getElementById('btnStop').classList.remove('hidden');
+      setStatus('Requesting GPS permission...', '');
+      requestWakeLock();
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const timestamp = new Date().toISOString();
+
+          const record = {
+            name,
+            mobile,
+            bus,
+            lat,
+            lng,
+            active: true,
+            updatedAt: timestamp
+          };
+
+          saveEmployeeRecord(record);
+          setStatus(
+            `<strong>Sharing Live Location</strong><br>
+             Name: ${name} | Bus: ${bus}<br>
+             Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)}<br>
+             Last updated: ${new Date(timestamp).toLocaleTimeString()}`,
+            'active'
+          );
+        },
+        (err) => {
+          let message = 'Unable to get location.';
+          if (err.code === 1) message = 'Location permission denied. Please allow GPS access in browser settings.';
+          if (err.code === 2) message = 'Location unavailable. Turn on device GPS/Location services.';
+          if (err.code === 3) message = 'Location request timed out. Retrying...';
+          setStatus(message, 'error');
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 5000,
+          timeout: 15000
+        }
+      );
+    }
+
+    function stopTracking() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (wakeLock) {
+        wakeLock.release();
+        wakeLock = null;
+      }
+      if (currentMobile) {
+        if (useFirebase && db) {
+          db.ref('employees/' + currentMobile + '/active').set(false);
+        } else {
+          const all = JSON.parse(localStorage.getItem('employees_data') || '{}');
+          if (all[currentMobile]) {
+            all[currentMobile].active = false;
+            localStorage.setItem('employees_data', JSON.stringify(all));
+          }
+        }
+      }
+      document.getElementById('btnStart').classList.remove('hidden');
+      document.getElementById('btnStop').classList.add('hidden');
+      setStatus('Location sharing stopped.', '');
+    }
+
+    // =========================================================================
+    // 4. ADMIN LOGIN & DASHBOARD
+    // =========================================================================
+    function adminLogin() {
+      const user = document.getElementById('adminUser').value.trim();
+      const pass = document.getElementById('adminPass').value;
+      const errBox = document.getElementById('loginError');
+
+      if (user === ADMIN_CREDENTIALS.user && pass === ADMIN_CREDENTIALS.pass) {
+        sessionStorage.setItem('adminLoggedIn', 'true');
+        errBox.classList.add('hidden');
+        switchTab('admin');
+      } else {
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function adminLogout() {
+      sessionStorage.removeItem('adminLoggedIn');
+      switchTab('admin');
+    }
+
+    function initAdminMap() {
+      if (map) {
+        setTimeout(() => map.invalidateSize(), 100);
+        return;
+      }
+      map = L.map('map').setView([23.25, 87.85], 10);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+    }
+
+    function renderEmployees(employeesObj) {
+      const tbody = document.getElementById('employeeTableBody');
+      tbody.innerHTML = '';
+
+      const entries = Object.values(employeesObj || {});
+      if (entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">No employee locations received yet.</td></tr>';
+        return;
+      }
+
+      const bounds = [];
+
+      entries.forEach((emp) => {
+        const isActive = emp.active !== false;
+        const badge = isActive
+          ? '<span class="badge">Live</span>'
+          : '<span class="badge offline">Stopped</span>';
+        const timeStr = emp.updatedAt ? new Date(emp.updatedAt).toLocaleString() : '-';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${badge}</td>
+          <td>${emp.name}</td>
+          <td>${emp.mobile}</td>
+          <td>${emp.bus}</td>
+          <td>${Number(emp.lat).toFixed(5)}, ${Number(emp.lng).toFixed(5)}</td>
+          <td>${timeStr}</td>
+        `;
+        tbody.appendChild(tr);
+
+        if (map && emp.lat && emp.lng) {
+          bounds.push([emp.lat, emp.lng]);
+          const popupHtml = `<b>${emp.name}</b><br>Bus: ${emp.bus}<br>Mobile: ${emp.mobile}<br>${isActive ? 'Live' : 'Stopped'}`;
+          if (markers[emp.mobile]) {
+            markers[emp.mobile].setLatLng([emp.lat, emp.lng]).setPopupContent(popupHtml);
+          } else {
+            markers[emp.mobile] = L.marker([emp.lat, emp.lng]).addTo(map).bindPopup(popupHtml);
+          }
+        }
+      });
+
+      if (bounds.length > 0 && map) {
+        map.fitBounds(bounds, { maxZoom: 15, padding: [30, 30] });
+      }
+    }
+
+    function startListeningLocations() {
+      if (useFirebase && db) {
+        db.ref('employees').on('value', (snapshot) => {
+          renderEmployees(snapshot.val() || {});
+        });
+      } else {
+        const loadLocal = () => {
+          const all = JSON.parse(localStorage.getItem('employees_data') || '{}');
+          renderEmployees(all);
+        };
+        loadLocal();
+        window.addEventListener('storage', loadLocal);
+      }
+    }
+  </script>
+</body>
+</html>
